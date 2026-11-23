@@ -685,6 +685,8 @@ aside > div:nth-child(2) {
   background: transparent; color: inherit; cursor: pointer;
 }
 .fb-gb-bestrow:last-child { border-bottom: 0; }
+.fb-gb-pair { border-width: 2px; }
+.fb-gb-pairleg { font-weight: 700; }
 .fb-gb-leg { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; padding: 3px 0; }
 .fb-gs-foot { font-size: 11px; color: var(--color-neutral-600, inherit); margin-top: 8px; max-width: 70ch; line-height: 1.5; }
 @media (max-width: 480px) {

@@ -238,7 +238,7 @@ encrypted swappable token store, and read endpoints for leagues, teams,
 rosters, draft results, scoreboard and transactions. Plus the browser client
 in `frontend/lib/` and CI in `.github/workflows/ci.yml`.
 
-1703 tests green — 1687 Python (`pytest`) and 16 JS (`cd frontend/lib && node --test`) —
+1708 tests green — 1692 Python (`pytest`) and 16 JS (`cd frontend/lib && node --test`) —
 lint and format clean. CI runs all of it plus a secret guard on every push
 to main and beta.
 Hosting decision and its Phase 3 cost: [docs/HOSTING.md](docs/HOSTING.md).
@@ -632,6 +632,19 @@ attempts and INTs entered the game logs the same day; older weeks
 re-fetch a few per sync and only games that recorded them count toward
 a hit rate. `verify_live.py` checks the best bets, the injury reports
 and the folded sidebar.
+
+**Best 2: high-probability legs from different games** (owner, Nov 23:
+*"go more in depth on my picks — we want to look for high probability"*,
+then *"we always have to pick 2 from different games for each sport"*).
+A card at the top of FFBets for each sport (NFL, College, NBA;
+`mobile.js pairCard`): every healthy player's highest .5 line he went over
+in 80%+ of this season's games ("over in 9 of 11"), with last season's
+record beside it and, for football, the projection model's chance at the
+same line as a second opinion. The pair is the best leg plus the best leg
+from a **different game**, and "Both hit" multiplies the two rates (fair
+across games, not within one). A line typed on a player's row replaces the
+safe line on whichever side his games favour. Flagged players and started
+games are left off; the numbers are in docs/ASSUMPTIONS.md.
 
 **Travel and rest, measured** (owner, Oct 10: *"this week the Cowboys
 had traveled … in 3 games when the opponent had 3 home games and no

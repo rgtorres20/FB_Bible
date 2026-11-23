@@ -1706,6 +1706,11 @@ def main() -> int:
         "FFBets per-game panel decorator serves",
         b"showGameBets" in mobile_js and b"fb-gb-card" in mobile_js,
     )
+    # Nov 23: the Best 2 card -- two legs from different games, per sport.
+    check(
+        "FFBets Best 2 card serves (two legs, different games)",
+        b"pairCard" in mobile_js and b"Best 2 " in mobile_js,
+    )
     check("the IDP tracker is linked from the analyzer", b"/app/idpweek" in mobile_js)
     # The deployed shell is the committed one. Sep 6: a fix to the served
     # page was merged and nothing here could say whether production was

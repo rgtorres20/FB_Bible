@@ -546,7 +546,7 @@ def _expanded():
 def test_the_matchup_tab_shows_the_defense_each_side_faces_and_who_is_hurt():
     out = _render({"news": [], "game_stack": _expanded()}, [{"click": "Matchup"}])
     tab = out["steps"][0]
-    assert _texts(tab, "fb-gb-sidehead")[1:] == [
+    assert [t for t in _texts(tab, "fb-gb-sidehead") if " offense vs " in t] == [
         "MIA offense vs BUF defense · implied 22.5 pts",
         "BUF offense vs MIA defense · implied 26 pts",
     ]

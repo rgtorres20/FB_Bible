@@ -1528,6 +1528,7 @@
       hits.textContent = gbHitLine(p, key, input.value);
       fillSlot();
     };
+    input.onchange = gbRerank;
     row.appendChild(input);
     row.appendChild(verdict);
     row.appendChild(slot);
@@ -1693,6 +1694,7 @@
       betsLines[lineKey] = input.value;
       hits.textContent = nbaHitText(p, market, input.value, stack);
     };
+    input.onchange = gbRerank;
     row.appendChild(input);
     row.appendChild(hits);
     var evidence = gsEl('div', 'fb-gb-stats');
@@ -1776,6 +1778,193 @@
     return card;
   }
 
+  /* --- Best 2 (owner, Nov 23: "go more in depth on my picks -- we want to
+   * look for high probability", then "we always have to pick 2 from
+   * different games for each sport").
+   *
+   * A leg is a real line and a real record: for every healthy player in a
+   * game that has not started, the highest .5 line he went OVER in at least
+   * PAIR_TARGET of this season's games ("cleared 9 of 11"). A line you typed
+   * for him replaces it, on whichever side his games favour. Football also
+   * shows the model's chance at that line (projection + measured swing) as
+   * a second opinion; the NBA has no projection, so it shows none.
+   * The pair is the best leg plus the best leg from a DIFFERENT game -- the
+   * app's rule, and also why multiplying the two is fair: legs from two
+   * games do not move together the way a QB and his receiver do.
+   * Chosen numbers are in docs/ASSUMPTIONS.md. */
+  var PAIR_TARGET = 0.8;
+  var PAIR_MIN_GAMES = { nfl: 5, college: 5, nba: 8 };
+  var PAIR_TOP = 8;
+  var PAIR_FOOTBALL = ['pass', 'ptd', 'cmp', 'att', 'rec', 'recs', 'rush', 'ratt', 'rry'];
+  var PAIR_NBA = ['pts', 'reb', 'ast', 'pra'];
+  var pairRev = 0;
+
+  function pairSafeLine(vals) {
+    var sorted = vals.slice().sort(function (a, b) { return b - a; });
+    var cut = sorted[Math.ceil(PAIR_TARGET * sorted.length) - 1];
+    var line = Math.ceil(cut - 0.5) - 0.5;
+    return line > 0 ? line : null;
+  }
+
+  function pairCount(vals, line, side) {
+    return vals.filter(function (v) { return side === 'over' ? v > line : v < line; }).length;
+  }
+
+  function pairModel(spreads, stat, position, proj, line, side) {
+    var cell = spreads && spreads.markets && spreads.markets[stat] && spreads.markets[stat][position];
+    if (!cell || !(proj > 0)) return null;
+    var over = 1 - gbNormalCdf((line - proj) / (cell.cv * proj));
+    var p = side === 'over' ? over : 1 - over;
+    return Math.max(1, Math.min(99, Math.round(p * 100)));
+  }
+
+  // o: {sport, game, when, name, team, role, label, vals, last, proj, model fn|null, typed, open}
+  function pairLeg(o) {
+    if (o.vals.length < PAIR_MIN_GAMES[o.sport]) return null;
+    var typed = !isNaN(o.typed);
+    var line = typed ? o.typed : pairSafeLine(o.vals);
+    if (line === null) return null;
+    var side = 'over';
+    if (typed && pairCount(o.vals, line, 'under') > pairCount(o.vals, line, 'over')) side = 'under';
+    var hits = pairCount(o.vals, line, side);
+    var share = hits / o.vals.length;
+    if (!typed && share < PAIR_TARGET) return null;
+    return {
+      sport: o.sport, game: o.game, when: o.when, name: o.name, team: o.team, role: o.role,
+      label: o.label, line: line, side: side, typed: typed, hits: hits, n: o.vals.length, share: share,
+      lastHits: o.last.length ? pairCount(o.last, line, side) : null, lastN: o.last.length,
+      model: o.model ? o.model(line, side) : null, open: o.open
+    };
+  }
+
+  function pairOpen(game, market) {
+    return function () {
+      betsGame = game;
+      if (betsLeague === 'nba') nbaMarket = market; else betsMarket = market;
+      var host = document.querySelector('[data-fb-gamebets]');
+      if (host) host.setAttribute('data-fb-sig', '');
+      showGameBets();
+    };
+  }
+
+  function pairLegs(sport) {
+    var legs = [];
+    var now = Date.now();
+    if (sport === 'nba') {
+      var nba = data && data.nba_stack;
+      ((nba && nba.games) || []).forEach(function (g) {
+        if (!(Date.parse(g.tip_iso || '') > now)) return;
+        Object.keys(g.players || {}).forEach(function (team) {
+          (g.players[team] || []).forEach(function (p) {
+            if (p.status) return;
+            PAIR_NBA.forEach(function (id) {
+              var m = NBA_MARKETS.filter(function (x) { return x.id === id; })[0];
+              var leg = pairLeg({
+                sport: sport, game: g.game, when: g.tip, name: p.name, team: p.team, role: p.pos || '',
+                label: m.label.toLowerCase(),
+                vals: ((p.g || {}).this || []).map(function (r) { return nbaValue(r, m.idx); }),
+                last: ((p.g || {}).last || []).map(function (r) { return nbaValue(r, m.idx); }),
+                model: null,
+                typed: parseFloat(betsLines['nba|' + g.game + '|' + id + '|' + p.id]),
+                open: pairOpen(g.game, id)
+              });
+              if (leg) legs.push(leg);
+            });
+          });
+        });
+      });
+    } else {
+      var stack = data && (sport === 'college' ? data.cfb_stack : data.game_stack);
+      var spreads = stack && stack.spreads;
+      ((stack && stack.games) || []).forEach(function (g) {
+        if (!(Date.parse(g.kickoff_iso || '') > now)) return;
+        ((g.scenarios || {}).props || []).forEach(function (p) {
+          if (p.injury) return;
+          PAIR_FOOTBALL.forEach(function (id) {
+            var m = BET_MARKETS.filter(function (x) { return x.id === id; })[0];
+            if (!(p[m.stat] > 0)) return;
+            var leg = pairLeg({
+              sport: sport, game: g.game, when: g.kickoff, name: p.name, team: p.team,
+              role: sport === 'college' ? (GB_ROLE[p.position] || p.position) : p.position,
+              label: m.label.toLowerCase(),
+              vals: gbValues(p, '26', m.stat),
+              last: sport === 'college' ? [] : gbValues(p, '25', m.stat),
+              model: function (line, side) { return pairModel(spreads, m.stat, p.position, p[m.stat], line, side); },
+              typed: parseFloat(betsLines[g.game + '|' + id + '|' + p.name]),
+              open: pairOpen(g.game, id)
+            });
+            if (leg) legs.push(leg);
+          });
+        });
+      });
+    }
+    // His record leads; the model breaks ties; then more games behind it.
+    legs.sort(function (a, b) {
+      return (b.share - a.share) || ((b.model || 0) - (a.model || 0)) || (b.n - a.n);
+    });
+    return legs;
+  }
+
+  function pairBest(legs) {
+    var first = legs[0];
+    if (!first) return [];
+    var second = legs.filter(function (l) { return l.game !== first.game; })[0];
+    return second ? [first, second] : [first];
+  }
+
+  function pairText(l) {
+    var bits = [l.name + ' (' + (l.role ? l.role + ' · ' : '') + l.team + ') ' + (l.side === 'over' ? 'More' : 'Less') +
+      ' than ' + l.line + ' ' + l.label + (l.typed ? ' (your line)' : '')];
+    bits.push((l.side === 'over' ? 'over' : 'under') + ' in ' + l.hits + ' of ' + l.n + ' games this season' +
+      (l.lastN ? ' · ' + l.lastHits + ' of ' + l.lastN + ' last season' : ''));
+    if (l.model !== null) bits.push('model ≈' + l.model + '%');
+    bits.push(l.game.replace(' @ ', ' at ') + (l.when ? ' · ' + l.when : ''));
+    return bits.join(' — ');
+  }
+
+  function pairCard(host, sport) {
+    var box = gsEl('div', 'fb-gb-best fb-gb-pair');
+    var name = { nfl: 'NFL', college: 'College', nba: 'NBA' }[sport];
+    box.appendChild(gsEl('div', 'fb-gb-sidehead', 'Best 2 · ' + name + ' · different games'));
+    var legs = pairLegs(sport);
+    var pair = pairBest(legs);
+    if (pair.length < 2) {
+      box.appendChild(gsEl('div', 'fb-gs-note', pair.length
+        ? 'Only one game has a leg that clears ' + Math.round(PAIR_TARGET * 100) + '% of his games — no second game to pair it with.'
+        : 'No leg clears ' + Math.round(PAIR_TARGET * 100) + '% of a healthy player’s games in a game still ahead' +
+          ' (he needs ' + PAIR_MIN_GAMES[sport] + '+ games this season).'));
+      host.appendChild(box);
+      return;
+    }
+    pair.forEach(function (l) {
+      var b = gsEl('button', 'fb-gb-bestrow fb-gb-pairleg', pairText(l));
+      b.type = 'button';
+      b.onclick = l.open;
+      box.appendChild(b);
+    });
+    var both = Math.round(pair[0].share * pair[1].share * 100);
+    var model = pair[0].model !== null && pair[1].model !== null
+      ? ' · model ≈' + Math.round(pair[0].model * pair[1].model / 100) + '%' : '';
+    box.appendChild(gbLine('Both hit:', '≈' + both + '% if each repeats his season rate' + model));
+    var rest = legs.filter(function (l) { return l !== pair[0] && l !== pair[1]; }).slice(0, PAIR_TOP);
+    if (rest.length) {
+      box.appendChild(gsEl('div', 'fb-gs-meta', 'Next-best legs (swap one in; keep the two in different games)'));
+      rest.forEach(function (l) {
+        var b = gsEl('button', 'fb-gb-bestrow', pairText(l));
+        b.type = 'button';
+        b.onclick = l.open;
+        box.appendChild(b);
+      });
+    }
+    box.appendChild(gsEl('div', 'fb-gs-foot',
+      'Each line is the highest one he went over in at least ' + Math.round(PAIR_TARGET * 100) + '% of this season’s ' +
+      'games — take More only if your app’s line is at or below it. Type your app’s line on a player’s row and ' +
+      'that line is used instead, on whichever side his games favour. Flagged players and games already started ' +
+      'are left off. “Both hit” multiplies the two rates, fair for two different games; a past rate is not a ' +
+      'promise' + (sport === 'nba' ? '.' : ', and the model is a second opinion, not the ranking.')));
+    host.appendChild(box);
+  }
+
   function showNbaBets(host) {
     var stack = data && data.nba_stack;
     if (!stack || !stack.games || !stack.games.length) {
@@ -1799,13 +1988,14 @@
       var next = games.filter(function (g) { return Date.parse(g.tip_iso || '') > now; })[0];
       pick = (next || games[0]).game;
     }
-    var sig = ['nba', stack.day, stack.as_of, stack.injuries_as_of, games.length, pick, nbaMarket].join('|');
+    var sig = ['nba', stack.day, stack.as_of, stack.injuries_as_of, games.length, pick, nbaMarket, pairRev].join('|');
     if (host.getAttribute('data-fb-sig') === sig) return;
     host.setAttribute('data-fb-sig', sig);
     host.textContent = '';
     host.appendChild(gsEl('div', 'fb-gs-head', 'NBA FFBets · ' + (stack.day_label || stack.day) + ' · ' + stack.source +
       (stack.as_of ? ' · pulled ' + stack.as_of : '')));
     host.appendChild(gbLeagueChips(host));
+    pairCard(host, 'nba');
     var chips = gsEl('div', 'fb-gs-chips fb-gb-games');
     games.forEach(function (g) {
       var c = gsEl('button', 'fb-gs-chip' + (g.game === pick ? ' on' : ''),
@@ -1821,6 +2011,15 @@
       host.appendChild(gsEl('div', 'fb-gs-foot', 'No box scores stored for either side yet: ' +
         stack.uncovered.join(', ') + '.'));
     }
+  }
+
+  // A typed line re-ranks Best 2 once the box loses focus -- never while
+  // typing, which would steal the cursor.
+  function gbRerank() {
+    pairRev++;
+    var host = document.querySelector('[data-fb-gamebets]');
+    if (host) host.setAttribute('data-fb-sig', '');
+    showGameBets();
   }
 
   function gbLeagueChips(host) {
@@ -1876,7 +2075,7 @@
     }
     betsSpreads = stack.spreads || null;
     var sig = [betsLeague, stack.week, stack.as_of, games.length, pick, betsMarket, !!betsSpreads,
-      (data.travel && data.travel.as_of) || '',
+      (data.travel && data.travel.as_of) || '', pairRev,
       betsSlip.map(function (l) { return l.key; }).join(',')].join('|');
     if (host.getAttribute('data-fb-sig') === sig) return;
     host.setAttribute('data-fb-sig', sig);
@@ -1885,6 +2084,7 @@
       (college ? 'College FFBets · Top 25 · Wk ' : 'Game by game · Wk ') + stack.week + ' · ' + stack.source +
       (stack.as_of ? (college ? ' · pulled ' : ' · revised ') + stack.as_of : '')));
     host.appendChild(gbLeagueChips(host));
+    pairCard(host, betsLeague);
     gbBest(host, stack, games);
     gbSlip(host);
     var chips = gsEl('div', 'fb-gs-chips fb-gb-games');

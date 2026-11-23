@@ -967,3 +967,35 @@ and Vercel). The numbers chosen:
   version checked the board instead, found nothing, and its first live run
   stored 50 preseason box scores (Oct 9–17); the store's `VERSION` was
   bumped to discard them and the runner rebuilt the season.
+
+## Best 2: high-probability legs, two different games (Nov 23)
+
+Owner: *"go more in depth on my picks — we want to look for high
+probability"*, then *"we always have to pick 2 from different games for
+each sport"*. Built client-side in `mobile.js` (`pairCard`) for NFL,
+College and NBA. Measured: each player's real games this season. Chosen,
+and the owner's to overrule:
+
+- **A leg's line is the highest .5 line the player went over in at least
+  80% of this season's games** (`PAIR_TARGET`). Lines end in .5 so no game
+  sits on the line. "80%" is a past rate, not a forecast; a role change
+  (new starter, injury return) makes it stale, which is why the football
+  model's chance is shown beside it as a second opinion.
+- **Minimum games this season**: 5 for NFL and College, 8 for the NBA
+  (`PAIR_MIN_GAMES`). Fewer and the rate is noise.
+- **Markets**: football passing yds/TDs/completions/attempts, receiving
+  yds, receptions, rushing yds/attempts, rush + rec yds; NBA points,
+  rebounds, assists, PRA. Interceptions and TD scorers are left out.
+  Completions and attempts only count games logged since Oct 8
+  (`gamelogs.KEEP_LATER`).
+- **Ranking**: hit rate first, then the model's chance (football only),
+  then more games. The pair is the top leg plus the best leg from a
+  **different game**.
+- **"Both hit"** multiplies the two hit rates. That is fair for two
+  different games, which do not move together; it would not be for two
+  legs from the same game.
+- **A typed line replaces the safe line** for that player and market, on
+  whichever side (More/Less) his games favour, so the app's real line is
+  what gets ranked. It re-ranks when the box loses focus.
+- **Left off**: any player carrying an injury flag (football) or an ESPN
+  status (NBA), and any game that has already started.
