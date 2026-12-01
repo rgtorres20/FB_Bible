@@ -1711,6 +1711,11 @@ def main() -> int:
         "FFBets Best 2 card serves (two legs, different games)",
         b"pairCard" in mobile_js and b"Best 2 " in mobile_js,
     )
+    # Dec 1: the player-history view (hit-rate chart against a line).
+    check(
+        "FFBets player history serves (chart, windows, game log)",
+        b"rsCard" in mobile_js and b"fb-rs-chart" in mobile_js,
+    )
     check("the IDP tracker is linked from the analyzer", b"/app/idpweek" in mobile_js)
     # The deployed shell is the committed one. Sep 6: a fix to the served
     # page was merged and nothing here could say whether production was

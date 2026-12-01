@@ -77,7 +77,16 @@ def test_the_player_log_carries_each_game_and_its_touchdowns():
     log = gamelogs.player_log(_logs(), "hill")
     assert log == {
         "26": [
-            {"w": 1, "o": "BUF", "rec": 6, "rec_yd": 90, "td": 1, "rush_rec_yd": 90, "k": 1},
+            {
+                "w": 1,
+                "o": "BUF",
+                "rec_tgt": 9,
+                "rec": 6,
+                "rec_yd": 90,
+                "td": 1,
+                "rush_rec_yd": 90,
+                "k": 1,
+            },
             {"w": 2, "o": "NE", "rec": 8, "rec_yd": 110, "rush_rec_yd": 110, "k": 1},
         ]
     }

@@ -218,3 +218,104 @@ def test_the_nba_gets_its_own_best_two_from_real_games_only():
     )
     assert any(p.startswith("Trae Young (G · ATL) More than ") for p in pair)
     assert "model" not in " ".join(pair)  # no NBA projection, so no model chance
+
+
+# --- Player history (owner, Dec 1, with a prop-research site's player
+# screen: "help me see what I should choose based on previous games") -------
+
+
+def _history_stack():
+    stack = _stack()
+    hill = stack["games"][0]["scenarios"]["props"][0]
+    # This season's catches 6,8,4,7,9,5 vs NE,NYJ,LAC,BUF,KC,DEN; last
+    # season's 3,7 with one of them against this week's opponent, BUF.
+    for gm, opp, tgt in zip(
+        hill["log"]["26"],
+        ["NE", "NYJ", "LAC", "BUF", "KC", "DEN"],
+        [9, 11, 6, 10, 12, 8],
+        strict=True,
+    ):
+        gm["o"], gm["rec_tgt"] = opp, tgt
+    hill["log"]["25"] = [{"w": 3, "o": "BUF", "rec": 3}, {"w": 9, "o": "NE", "rec": 7}]
+    return stack
+
+
+def _history(steps):
+    base = [{"click": "MIA @ BUF · Sun 12:00 PM"}, {"click": "Receptions"}, {"click": "History ›"}]
+    out = _render({"news": [], "game_stack": _history_stack()}, base + steps)
+    return out["steps"]
+
+
+def _rate(node):
+    box = next(n for n in _flat(node) if n["cls"] == "fb-rs-rate")
+    return [k["text"] for k in box["kids"]]
+
+
+def _bars(node):
+    return [
+        (n["kids"][0]["kids"][0]["text"], n["kids"][0]["cls"].split()[-1], n["kids"][1]["text"])
+        for n in _flat(node)
+        if n["cls"].startswith("fb-rs-col")
+    ]
+
+
+def test_history_charts_every_game_against_the_line_he_has_cleared():
+    """Opens on the 80% line (4.5 catches: over in 5 of his 6 this season)
+    and the last 10 -- here all 8 games across both seasons, oldest first.
+    Over 4.5: 7,6,8,7,9,5 hit; 3 and 4 miss -> 6 of 8 = 75%."""
+    view = _history([])[2]
+    assert _texts(view, "fb-gs-game") == ["Tyreek Hill"]
+    assert _texts(view, "fb-rs-line") == ["Line 4.5"]
+    assert _rate(view) == ["75%", "over 4.5 in 6 of 8 (6-2) · avg 6.1"]
+    assert _bars(view) == [
+        ("3", "fb-rs-miss", "BUF"),
+        ("7", "fb-rs-hit", "NE"),
+        ("6", "fb-rs-hit", "NE"),
+        ("8", "fb-rs-hit", "NYJ"),
+        ("4", "fb-rs-miss", "LAC"),
+        ("7", "fb-rs-hit", "BUF"),
+        ("9", "fb-rs-hit", "KC"),
+        ("5", "fb-rs-hit", "DEN"),
+    ]
+
+
+def test_history_splits_the_rate_by_window_and_by_this_opponent():
+    view = _history([])[2]
+    chips = [n["text"] for n in _flat(view) if n["tag"] == "button" and "%" in (n["text"] or "")]
+    # L5: 8,4,7,9,5 -> 4 of 5. vs BUF: 3 and 7 -> 1 of 2. '26: 5 of 6. '25: 1 of 2.
+    assert chips == ["Last 5 80%", "Last 10 75%", "vs BUF 50%", "'26 83%", "'25 50%", "All 75%"]
+    h2h = _history([{"click": "vs BUF 50%"}])[3]
+    assert _rate(h2h) == ["50%", "over 4.5 in 1 of 2 (1-1) · avg 5"]
+    assert [b[2] for b in _bars(h2h)] == ["BUF", "BUF"]
+
+
+def test_history_steps_the_line_and_flips_the_side():
+    """Two steps up to 5.5: over in 7,6,8,7,9 = 5 of 8 (63%). Under 5.5 is
+    then 3 of 8 (38%)."""
+    steps = _history([{"click": "+"}, {"click": "+"}, {"click": "Under"}])
+    assert _texts(steps[4], "fb-rs-line") == ["Line 5.5"]
+    assert _rate(steps[4])[0] == "63%"
+    assert _rate(steps[5]) == ["38%", "under 5.5 in 3 of 8 (3-5) · avg 6.1"]
+
+
+def test_history_logs_each_game_newest_first_with_his_targets():
+    view = _history([])[2]
+    rows = [[k["text"] for k in n["kids"]] for n in _flat(view) if n["cls"] == "fb-rs-row"]
+    assert rows[0] == ["'26 Wk 6", "DEN", "5", "8", "✓"]
+    assert rows[2] == ["'26 Wk 4", "BUF", "7", "10", "✓"]
+    assert rows[3] == ["'26 Wk 3", "LAC", "4", "6", "✗"]
+    assert rows[-1] == ["'25 Wk 3", "BUF", "3", "0", "✗"]
+
+
+def test_history_goes_back_to_the_game():
+    back = _history([{"click": "← Back to MIA at BUF"}])[3]
+    assert not [n for n in _flat(back) if n["cls"] == "fb-rs-rate"]
+    assert "Tyreek Hill" in " ".join(n["text"] or "" for n in _flat(back))
+
+
+def test_history_names_the_current_streak_and_marks_where_the_season_turns():
+    """Newest first: 5, 9, 7 are over 4.5, then LAC's 4 breaks it."""
+    view = _history([])[2]
+    assert "Streak: over 4.5 in each of his last 3 games" in _lines(view)
+    cols = [n["cls"] for n in _flat(view) if n["cls"].startswith("fb-rs-col")]
+    assert cols.index("fb-rs-col fb-rs-new") == 2  # the first '26 game

@@ -238,7 +238,7 @@ encrypted swappable token store, and read endpoints for leagues, teams,
 rosters, draft results, scoreboard and transactions. Plus the browser client
 in `frontend/lib/` and CI in `.github/workflows/ci.yml`.
 
-1708 tests green — 1692 Python (`pytest`) and 16 JS (`cd frontend/lib && node --test`) —
+1714 tests green — 1698 Python (`pytest`) and 16 JS (`cd frontend/lib && node --test`) —
 lint and format clean. CI runs all of it plus a secret guard on every push
 to main and beta.
 Hosting decision and its Phase 3 cost: [docs/HOSTING.md](docs/HOSTING.md).
@@ -645,6 +645,19 @@ from a **different game**, and "Both hit" multiplies the two rates (fair
 across games, not within one). A line typed on a player's row replaces the
 safe line on whichever side his games favour. Flagged players and started
 games are left off; the numbers are in docs/ASSUMPTIONS.md.
+
+**Player history: the hit-rate chart** (owner, Dec 1, with a
+prop-research site's player screen: *"incorporate into our picking tools
+to help me see what I should choose based on previous games"*). A
+**History ›** button on every FFBets player row (NFL, College, NBA), and a
+tap on any Best 2 leg, opens one player on one market (`mobile.js
+rsCard`): a − / + line stepper and Over/Under, the hit rate with its
+record, chips for Last 5, Last 10, vs this opponent and each season, a bar
+per real game with the line drawn across, the current streak, the
+defense/injury/travel notes, football's model chance, and the game log
+with ✓/✗ and targets/carries/minutes. Built only from the app's own logs —
+nothing is read from that site. `gamelogs.LOG_FIELDS` gained `rec_tgt` and
+the NBA stack `gm`; choices are in docs/ASSUMPTIONS.md.
 
 **Travel and rest, measured** (owner, Oct 10: *"this week the Cowboys
 had traveled … in 3 games when the opponent had 3 home games and no

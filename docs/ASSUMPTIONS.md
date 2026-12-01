@@ -999,3 +999,29 @@ and the owner's to overrule:
   what gets ranked. It re-ranks when the box loses focus.
 - **Left off**: any player carrying an injury flag (football) or an ESPN
   status (NBA), and any game that has already started.
+
+## Player history: a hit-rate chart against a line (Dec 1)
+
+Owner, with a prop-research site's player screen: *"incorporate into our
+picking tools to help me see what I should choose based on previous
+games"*. Built from the app's own game logs (`mobile.js rsCard`); nothing
+is taken from that site. Measured: every bar is one real game. Chosen:
+
+- **The opening line** is the one typed on the player's row; otherwise
+  the 80% line Best 2 uses; it steps by 0.5 and the steps are saved as
+  his typed line, so Best 2 re-ranks on it.
+- **The opening side** is whichever his games this season favour at that
+  line.
+- **Last 5 / Last 10 run across both seasons**, newest last. Early in a
+  season that leans on last year's role; the season chips split it.
+- **"vs opp"** is every logged game against this week's opponent, both
+  seasons — usually one to three games, so read the count, not the %.
+- **Green/red are fixed colours**, not theme tokens, so a hit looks the
+  same in all 34 themes; each bar also prints its number and the log
+  carries a ✓/✗, so colour is never the only signal.
+- **Second column** in the log: targets for catches and receiving yards,
+  carries for rushing, pass attempts for passing (only games logged since
+  Oct 8), minutes for the NBA.
+- The NBA payload gained `gm` (day, opponent, minutes per game) so the
+  chart can label its bars; home/away is not in any log, so no home/away
+  split is offered.

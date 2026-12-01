@@ -1466,6 +1466,7 @@
     who.appendChild(gsEl('b', '', p.name));
     who.appendChild(gsEl('span', 'fb-gs-pos', gbPos(p) + ' · ' + p.team));
     if (p.injury) who.appendChild(gsEl('span', 'fb-gs-flag', p.injury));
+    if (market.id !== 'td' && p.log) who.appendChild(rsButton(rsFootball(g, market, p)));
     row.appendChild(who);
     var proj = gsEl('div', 'fb-gb-proj');
     proj.appendChild(gsEl('b', '', market.id === 'td' ? p.td_chance + '%' : String(p[stat])));
@@ -1674,6 +1675,7 @@
     who.appendChild(gsEl('b', '', p.name));
     who.appendChild(gsEl('span', 'fb-gs-pos', (p.pos ? p.pos + ' · ' : '') + p.team));
     if (p.status) who.appendChild(gsEl('span', 'fb-gs-flag', p.status));
+    if (((p.g || {}).this || []).length || ((p.g || {}).last || []).length) who.appendChild(rsButton(rsNba(g, market, p, stack)));
     row.appendChild(who);
     var now = nbaAvg(p.this, market), before = nbaAvg(p.last, market);
     var proj = gsEl('div', 'fb-gb-proj');
@@ -1778,6 +1780,270 @@
     return card;
   }
 
+  /* --- Player history (owner, Dec 1, with a prop-research site's player
+   * screen: "incorporate into our picking tools to help me see what I
+   * should choose based on previous games").
+   *
+   * One player, one market, one line: how often he cleared it. A bar per
+   * real game with the line drawn across, the hit rate over the last 5,
+   * last 10, against this opponent and by season, and the game log with a
+   * mark per game. Every bar is a game from the logs the app already holds
+   * (Sleeper box scores for football, ESPN for the NBA and college); the
+   * line starts at the one typed on his row, else the line he has cleared
+   * in 80% of this season's games, and steps by a half. Nothing here is a
+   * projection except the one labelled model line football carries. */
+  var betsResearch = null;
+  var RS_WINDOWS = [['l5', 'Last 5'], ['l10', 'Last 10'], ['h2h', 'vs opp'], ['now', 'This season'],
+    ['last', 'Last season'], ['all', 'All']];
+  var RS_SECOND = { rec: ['rec_tgt', 'tgt'], rec_yd: ['rec_tgt', 'tgt'], rush_yd: ['rush_att', 'car'],
+    rush_rec_yd: ['rush_att', 'car'], pass_yd: ['pass_att', 'att'], pass_td: ['pass_att', 'att'],
+    pass_cmp: ['pass_att', 'att'] };
+
+  var RS_SHORT = { pass: 'Pass yd', ptd: 'Pass TD', cmp: 'Cmp', att: 'Att', int: 'INT', rec: 'Rec yd', recs: 'Rec',
+    rush: 'Rush yd', ratt: 'Car', rry: 'R+R yd' };
+
+  // How many straight games, newest first, landed on the chosen side.
+  function rsStreak(games, line, side) {
+    var n = 0;
+    for (var i = games.length - 1; i >= 0; i--) {
+      if (side === 'over' ? games[i].v > line : games[i].v < line) n++;
+      else break;
+    }
+    return n;
+  }
+
+  function rsRedraw() {
+    var host = document.querySelector('[data-fb-gamebets]');
+    if (host) host.setAttribute('data-fb-sig', '');
+    showGameBets();
+  }
+
+  function rsOpen(spec) {
+    return function () {
+      betsResearch = { spec: spec, win: 'l10', side: null };
+      rsRedraw();
+    };
+  }
+
+  function rsGames(r) {
+    var all = r.spec.games;
+    if (r.win === 'l5') return all.slice(-5);
+    if (r.win === 'l10') return all.slice(-10);
+    if (r.win === 'h2h') return all.filter(function (g) { return g.opp === r.spec.opp; });
+    if (r.win === 'now') return all.filter(function (g) { return g.now; });
+    if (r.win === 'last') return all.filter(function (g) { return !g.now; });
+    return all;
+  }
+
+  function rsRate(games, line, side) {
+    var hit = games.filter(function (g) { return side === 'over' ? g.v > line : g.v < line; }).length;
+    var push = games.filter(function (g) { return g.v === line; }).length;
+    return { hit: hit, miss: games.length - hit - push, push: push, n: games.length,
+      pct: games.length ? Math.round(100 * hit / games.length) : null };
+  }
+
+  function rsLine(r) {
+    var typed = parseFloat(betsLines[r.spec.lineKey]);
+    if (!isNaN(typed)) return typed;
+    var now = r.spec.games.filter(function (g) { return g.now; }).map(function (g) { return g.v; });
+    var pool = now.length ? now : r.spec.games.map(function (g) { return g.v; });
+    var safe = pool.length ? pairSafeLine(pool) : null;
+    if (safe !== null) return safe;
+    return 0.5;
+  }
+
+  function rsNum(v) { return v % 1 === 0 ? String(v) : v.toFixed(1); }
+
+  function rsCard(host) {
+    var r = betsResearch, sp = r.spec;
+    var line = rsLine(r);
+    var allNow = sp.games.filter(function (g) { return g.now; });
+    if (!r.side) {
+      var base = allNow.length ? allNow : sp.games;
+      r.side = rsRate(base, line, 'under').hit > rsRate(base, line, 'over').hit ? 'under' : 'over';
+    }
+    var card = gsEl('div', 'fb-gb-card fb-rs');
+    var back = gsEl('button', 'fb-gs-chip', '← Back to ' + sp.game.replace(' @ ', ' at '));
+    back.type = 'button';
+    back.onclick = function () { betsResearch = null; rsRedraw(); };
+    card.appendChild(back);
+    card.appendChild(gsEl('div', 'fb-gs-game', sp.name));
+    card.appendChild(gsEl('div', 'fb-gs-meta', [sp.role, sp.team, sp.label, 'vs ' + sp.opp, sp.when]
+      .filter(Boolean).join(' · ')));
+
+    // The line: half-step buttons and the side.
+    var ctl = gsEl('div', 'fb-gs-chips fb-rs-ctl');
+    function step(text, by) {
+      var b = gsEl('button', 'fb-gs-chip', text);
+      b.type = 'button';
+      b.setAttribute('aria-label', by < 0 ? 'Lower the line' : 'Raise the line');
+      b.onclick = function () {
+        betsLines[sp.lineKey] = String(Math.max(0.5, line + by));
+        pairRev++;
+        rsRedraw();
+      };
+      return b;
+    }
+    ctl.appendChild(step('−', -0.5));
+    ctl.appendChild(gsEl('b', 'fb-rs-line', 'Line ' + rsNum(line)));
+    ctl.appendChild(step('+', 0.5));
+    [['over', 'Over'], ['under', 'Under']].forEach(function (sd) {
+      var b = gsEl('button', 'fb-gs-chip' + (r.side === sd[0] ? ' on' : ''), sd[1]);
+      b.type = 'button';
+      b.onclick = function () { r.side = sd[0]; rsRedraw(); };
+      ctl.appendChild(b);
+    });
+    card.appendChild(ctl);
+
+    var shown = rsGames(r);
+    var rate = rsRate(shown, line, r.side);
+    var head = gsEl('div', 'fb-rs-rate');
+    head.appendChild(gsEl('b', rate.pct === null ? '' : (rate.pct >= 60 ? 'fb-rs-good' : rate.pct <= 40 ? 'fb-rs-bad' : ''),
+      rate.pct === null ? '—' : rate.pct + '%'));
+    var avg = shown.length ? shown.reduce(function (a, g) { return a + g.v; }, 0) / shown.length : null;
+    head.appendChild(gsEl('span', '', rate.n
+      ? r.side + ' ' + rsNum(line) + ' in ' + rate.hit + ' of ' + rate.n + ' (' + rate.hit + '-' + rate.miss +
+        (rate.push ? '-' + rate.push + ' push' : '') + ') · avg ' + gbRound(avg)
+      : 'no games in this window'));
+    card.appendChild(head);
+
+    var wins = gsEl('div', 'fb-gs-chips fb-rs-wins');
+    RS_WINDOWS.forEach(function (w) {
+      var probe = rsRate(rsGames({ spec: sp, win: w[0] }), line, r.side);
+      var label = (w[0] === 'h2h' ? 'vs ' + sp.opp : w[0] === 'now' ? sp.nowLabel : w[0] === 'last' ? sp.lastLabel : w[1]) +
+        ' ' + (probe.pct === null ? '—' : probe.pct + '%');
+      var b = gsEl('button', 'fb-gs-chip' + (r.win === w[0] ? ' on' : ''), label);
+      b.type = 'button';
+      b.onclick = function () { r.win = w[0]; rsRedraw(); };
+      wins.appendChild(b);
+    });
+    card.appendChild(wins);
+
+    // The chart: one bar per game, oldest first, the line drawn across.
+    if (shown.length) {
+      var top = Math.max.apply(null, shown.map(function (g) { return g.v; }).concat([line])) || 1;
+      var chart = gsEl('div', 'fb-rs-chart');
+      chart.setAttribute('role', 'img');
+      chart.setAttribute('aria-label', sp.name + ' ' + sp.label + ' by game against a line of ' + rsNum(line));
+      var rule = gsEl('div', 'fb-rs-rule');
+      rule.style.bottom = (100 * line / top) + '%';
+      chart.appendChild(rule);
+      shown.forEach(function (g, i) {
+        var hit = r.side === 'over' ? g.v > line : g.v < line;
+        var col = gsEl('div', 'fb-rs-col' + (i && g.now && !shown[i - 1].now ? ' fb-rs-new' : ''));
+        var bar = gsEl('div', 'fb-rs-bar ' + (g.v === line ? 'fb-rs-push' : hit ? 'fb-rs-hit' : 'fb-rs-miss'));
+        bar.style.height = Math.max(2, 100 * g.v / top) + '%';
+        bar.appendChild(gsEl('span', '', rsNum(g.v)));
+        col.appendChild(bar);
+        col.appendChild(gsEl('div', 'fb-rs-x' + (g.opp === sp.opp ? ' fb-rs-same' : ''), g.opp || '?'));
+        chart.appendChild(col);
+      });
+      card.appendChild(chart);
+    }
+
+    var streak = rsStreak(sp.games, line, r.side);
+    if (streak >= 2) {
+      card.appendChild(gbLine('Streak:', r.side + ' ' + rsNum(line) + ' in each of his last ' + streak + ' games'));
+    }
+    if (sp.model) {
+      var m = sp.model(line, r.side);
+      if (m !== null) {
+        card.appendChild(gbLine('Model:', '≈' + m + '% to go ' + r.side + ' ' + rsNum(line) + ' — projection ' +
+          sp.proj + ' with the measured game-to-game swing; a second opinion beside his record'));
+      }
+    }
+    (sp.notes || []).forEach(function (n) { card.appendChild(gsEl('div', n[0], n[1])); });
+
+    // The game log, newest first.
+    if (shown.length) {
+      var table = gsEl('div', 'fb-rs-log');
+      var hdr = gsEl('div', 'fb-rs-row fb-rs-hdr');
+      ['Game', 'Opp', sp.short, sp.secondLabel || '', ''].forEach(function (t) { hdr.appendChild(gsEl('span', '', t)); });
+      table.appendChild(hdr);
+      shown.slice().reverse().forEach(function (g) {
+        var hit = r.side === 'over' ? g.v > line : g.v < line;
+        var row = gsEl('div', 'fb-rs-row');
+        row.appendChild(gsEl('span', '', g.tag));
+        row.appendChild(gsEl('span', g.opp === sp.opp ? 'fb-rs-same' : '', g.opp || '?'));
+        row.appendChild(gsEl('span', 'fb-rs-v', rsNum(g.v)));
+        row.appendChild(gsEl('span', '', g.second === undefined || g.second === null ? '' : rsNum(g.second)));
+        row.appendChild(gsEl('span', g.v === line ? '' : hit ? 'fb-rs-good' : 'fb-rs-bad', g.v === line ? 'push' : hit ? '✓' : '✗'));
+        table.appendChild(row);
+      });
+      card.appendChild(table);
+    }
+    card.appendChild(gsEl('div', 'fb-gs-foot', 'Every bar is a real game from ' + sp.source + '. Last 5 and Last 10 run across ' +
+      'both seasons, newest last. A hit rate is what happened, not a forecast — check his role and the injury ' +
+      'notes above before trusting it.' + (sp.sparse ? ' This market only has games logged since Oct 8.' : '')));
+    host.appendChild(card);
+  }
+
+  // Football: his logged games for one market, oldest first.
+  function rsFootball(g, market, p) {
+    var key = market.stat;
+    var college = gbCollege();
+    var second = RS_SECOND[key];
+    var games = [];
+    [['25', false], ['26', true]].forEach(function (s) {
+      ((p.log && p.log[s[0]]) || []).forEach(function (gm) {
+        if (GB_SPARSE[key] && !gm.k) return;
+        games.push({
+          now: s[1], opp: gm.o || '', v: gm[key] || 0,
+          tag: college ? String(gm.w).replace(/^\d{4}(\d\d)(\d\d)$/, '$1/$2') : "'" + s[0] + ' Wk ' + gm.w,
+          second: second && (!GB_SPARSE[second[0]] || gm.k) ? (gm[second[0]] || 0) : null
+        });
+      });
+    });
+    var opp = p.team === g.home ? g.away : g.home;
+    var notes = [];
+    var d = gbMatchupLine(g, p, key);
+    if (d) notes.push(['fb-gb-stat', d]);
+    (p.impact || []).forEach(function (t) { notes.push(['fb-gb-impact', 'Injury watch: ' + t]); });
+    var tr = gbTravel() && (gbTravel().teams || {})[p.team];
+    if (tr && tr.game === g.game) notes.push(['fb-gb-stat', p.team + ' travel & rest: ' + tr.line]);
+    var spreads = betsSpreads;
+    return {
+      game: g.game, when: g.kickoff, name: p.name, team: p.team, role: gbPos(p), opp: opp,
+      label: market.label, short: RS_SHORT[market.id] || market.label, games: games,
+      lineKey: g.game + '|' + market.id + '|' + p.name, proj: p[key],
+      model: college ? null : function (line, side) { return pairModel(spreads, key, p.position, p[key], line, side); },
+      notes: notes, secondLabel: second ? second[1] : '', sparse: !!GB_SPARSE[key],
+      nowLabel: college ? 'This season' : "'26", lastLabel: college ? 'Last season' : "'25",
+      source: college ? 'ESPN’s college box scores' : 'Sleeper’s box scores'
+    };
+  }
+
+  function rsNba(g, market, p, stack) {
+    var games = [];
+    [['last', false], ['this', true]].forEach(function (s) {
+      var vals = (p.g || {})[s[0]] || [], meta = (p.gm || {})[s[0]] || [];
+      vals.forEach(function (row, i) {
+        var m = meta[i] || [];
+        games.push({ now: s[1], opp: m[1] || '', v: nbaValue(row, market.idx), tag: m[0] || '',
+          second: m[2] === undefined ? null : m[2] });
+      });
+    });
+    var notes = [];
+    var d = nbaDefenseLine(g, p, market);
+    if (d) notes.push(['fb-gb-stat', d]);
+    if (p.status && p.note) notes.push(['fb-gb-impact', 'Injury report: ' + p.note]);
+    return {
+      game: g.game, when: g.tip, name: p.name, team: p.team, role: p.pos || '', opp: p.team === g.away ? g.home : g.away,
+      label: market.label, short: market.id === 'pra' ? 'PRA' : market.label.slice(0, 3), games: games,
+      lineKey: 'nba|' + g.game + '|' + market.id + '|' + p.id, proj: null, model: null, notes: notes,
+      secondLabel: 'min', sparse: false, nowLabel: stack.this_label, lastLabel: stack.last_label,
+      source: 'ESPN’s box scores and game logs'
+    };
+  }
+
+  function rsButton(spec) {
+    var b = gsEl('button', 'fb-gs-chip fb-rs-open', 'History ›');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Game-by-game history for ' + spec.name);
+    b.onclick = rsOpen(spec);
+    return b;
+  }
+
   /* --- Best 2 (owner, Nov 23: "go more in depth on my picks -- we want to
    * look for high probability", then "we always have to pick 2 from
    * different games for each sport").
@@ -1837,16 +2103,6 @@
     };
   }
 
-  function pairOpen(game, market) {
-    return function () {
-      betsGame = game;
-      if (betsLeague === 'nba') nbaMarket = market; else betsMarket = market;
-      var host = document.querySelector('[data-fb-gamebets]');
-      if (host) host.setAttribute('data-fb-sig', '');
-      showGameBets();
-    };
-  }
-
   function pairLegs(sport) {
     var legs = [];
     var now = Date.now();
@@ -1866,7 +2122,7 @@
                 last: ((p.g || {}).last || []).map(function (r) { return nbaValue(r, m.idx); }),
                 model: null,
                 typed: parseFloat(betsLines['nba|' + g.game + '|' + id + '|' + p.id]),
-                open: pairOpen(g.game, id)
+                open: rsOpen(rsNba(g, m, p, nba))
               });
               if (leg) legs.push(leg);
             });
@@ -1891,7 +2147,7 @@
               last: sport === 'college' ? [] : gbValues(p, '25', m.stat),
               model: function (line, side) { return pairModel(spreads, m.stat, p.position, p[m.stat], line, side); },
               typed: parseFloat(betsLines[g.game + '|' + id + '|' + p.name]),
-              open: pairOpen(g.game, id)
+              open: rsOpen(rsFootball(g, m, p))
             });
             if (leg) legs.push(leg);
           });
@@ -2001,11 +2257,12 @@
       var c = gsEl('button', 'fb-gs-chip' + (g.game === pick ? ' on' : ''),
         g.away + ' @ ' + g.home + ' · ' + String(g.tip || '').replace(/^\w+ /, '').replace(' CT', ''));
       c.type = 'button';
-      c.onclick = function () { betsGame = g.game; host.setAttribute('data-fb-sig', ''); showGameBets(); };
+      c.onclick = function () { betsGame = g.game; betsResearch = null; host.setAttribute('data-fb-sig', ''); showGameBets(); };
       chips.appendChild(c);
     });
     host.appendChild(chips);
-    games.filter(function (g) { return g.game === pick; })
+    if (betsResearch) rsCard(host);
+    else games.filter(function (g) { return g.game === pick; })
       .forEach(function (g) { host.appendChild(nbaCard(g, stack)); });
     if (stack.uncovered && stack.uncovered.length) {
       host.appendChild(gsEl('div', 'fb-gs-foot', 'No box scores stored for either side yet: ' +
@@ -2031,6 +2288,7 @@
         if (betsLeague === l[0]) return;
         betsLeague = l[0];
         betsGame = null;
+        betsResearch = null;
         host.setAttribute('data-fb-sig', '');
         showGameBets();
       };
@@ -2092,11 +2350,12 @@
       var c = gsEl('button', 'fb-gs-chip' + (g.game === pick ? ' on' : ''),
         gbTeam(g, g.away) + ' @ ' + gbTeam(g, g.home) + ' · ' + gbShortKick(g));
       c.type = 'button';
-      c.onclick = function () { betsGame = g.game; host.setAttribute('data-fb-sig', ''); showGameBets(); };
+      c.onclick = function () { betsGame = g.game; betsResearch = null; host.setAttribute('data-fb-sig', ''); showGameBets(); };
       chips.appendChild(c);
     });
     host.appendChild(chips);
-    games.filter(function (g) { return g.game === pick; })
+    if (betsResearch) rsCard(host);
+    else games.filter(function (g) { return g.game === pick; })
       .forEach(function (g) { host.appendChild(gbCard(g, betsMarket)); });
     if (stack.uncovered && stack.uncovered.length) {
       host.appendChild(gsEl('div', 'fb-gs-foot',

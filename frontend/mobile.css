@@ -695,3 +695,36 @@ aside > div:nth-child(2) {
 }
 .fb-ws-row { grid-template-columns: 78px minmax(0, 1fr) 0; }
 .fb-ws-pts { text-align: left; }
+
+/* Player history (Dec 1): one bar per real game against a line. The hit and
+   miss colours are fixed, not theme tokens -- green and red have to mean the
+   same thing in all 34 themes -- and each bar also carries its number and a
+   mark in the log, so colour is never the only signal. */
+.fb-rs-open { margin-top: 4px; padding: 3px 8px; font-size: 10px; }
+.fb-rs-ctl { align-items: center; margin-top: 10px; }
+.fb-rs-line { font-family: var(--font-heading, inherit); font-weight: 900; font-size: 18px; padding: 0 6px; }
+.fb-rs-rate { display: flex; align-items: baseline; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.fb-rs-rate b { font-family: var(--font-heading, inherit); font-weight: 900; font-size: 34px; line-height: 1; }
+.fb-rs-rate span { font-size: 12px; }
+.fb-rs-good { color: #1f9d55; }
+.fb-rs-bad { color: #d64545; }
+.fb-rs-wins { margin-top: 8px; }
+.fb-rs-chart {
+  position: relative; display: flex; align-items: flex-end; gap: 4px; height: 170px;
+  margin: 26px 0 30px; border-bottom: 1px solid var(--color-neutral-400, #999);
+}
+.fb-rs-rule { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--color-text, currentColor); opacity: 0.75; z-index: 1; }
+.fb-rs-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.fb-rs-bar { position: relative; width: 100%; border-radius: 3px 3px 0 0; }
+.fb-rs-bar span { position: absolute; top: -16px; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; }
+.fb-rs-hit { background: #1f9d55; }
+.fb-rs-miss { background: #d64545; }
+.fb-rs-push { background: var(--color-neutral-500, #888); }
+.fb-rs-x { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 600; overflow: hidden; white-space: nowrap; }
+.fb-rs-same { font-weight: 900; text-decoration: underline; }
+.fb-rs-log { margin-top: 12px; }
+.fb-rs-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr 44px; gap: 8px; padding: 5px 0; font-size: 12px; border-bottom: 1px solid var(--color-neutral-300, #ccc); }
+.fb-rs-hdr { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.fb-rs-v { font-weight: 800; }
+.fb-rs-new { border-left: 1px dashed var(--color-neutral-500, #888); padding-left: 3px; }
+.fb-rs-bar span { z-index: 2; }
