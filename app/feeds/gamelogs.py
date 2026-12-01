@@ -166,7 +166,7 @@ def season_games(state: dict | None, pid: str, season: int) -> list[dict]:
 
 # What a log row carries: every market tab's stat. Fields absent from a
 # row are zeros, except KEEP_LATER on a game folded before it existed.
-LOG_FIELDS = ("pass_yd", "pass_td", "rush_att", "rush_yd", "rec", "rec_yd")
+LOG_FIELDS = ("pass_yd", "pass_td", "rush_att", "rush_yd", "rec_tgt", "rec", "rec_yd")
 
 
 def player_log(state: dict | None, pid: str) -> dict:

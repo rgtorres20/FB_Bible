@@ -967,3 +967,61 @@ and Vercel). The numbers chosen:
   version checked the board instead, found nothing, and its first live run
   stored 50 preseason box scores (Oct 9–17); the store's `VERSION` was
   bumped to discard them and the runner rebuilt the season.
+
+## Best 2: high-probability legs, two different games (Nov 23)
+
+Owner: *"go more in depth on my picks — we want to look for high
+probability"*, then *"we always have to pick 2 from different games for
+each sport"*. Built client-side in `mobile.js` (`pairCard`) for NFL,
+College and NBA. Measured: each player's real games this season. Chosen,
+and the owner's to overrule:
+
+- **A leg's line is the highest .5 line the player went over in at least
+  80% of this season's games** (`PAIR_TARGET`). Lines end in .5 so no game
+  sits on the line. "80%" is a past rate, not a forecast; a role change
+  (new starter, injury return) makes it stale, which is why the football
+  model's chance is shown beside it as a second opinion.
+- **Minimum games this season**: 5 for NFL and College, 8 for the NBA
+  (`PAIR_MIN_GAMES`). Fewer and the rate is noise.
+- **Markets**: football passing yds/TDs/completions/attempts, receiving
+  yds, receptions, rushing yds/attempts, rush + rec yds; NBA points,
+  rebounds, assists, PRA. Interceptions and TD scorers are left out.
+  Completions and attempts only count games logged since Oct 8
+  (`gamelogs.KEEP_LATER`).
+- **Ranking**: hit rate first, then the model's chance (football only),
+  then more games. The pair is the top leg plus the best leg from a
+  **different game**.
+- **"Both hit"** multiplies the two hit rates. That is fair for two
+  different games, which do not move together; it would not be for two
+  legs from the same game.
+- **A typed line replaces the safe line** for that player and market, on
+  whichever side (More/Less) his games favour, so the app's real line is
+  what gets ranked. It re-ranks when the box loses focus.
+- **Left off**: any player carrying an injury flag (football) or an ESPN
+  status (NBA), and any game that has already started.
+
+## Player history: a hit-rate chart against a line (Dec 1)
+
+Owner, with a prop-research site's player screen: *"incorporate into our
+picking tools to help me see what I should choose based on previous
+games"*. Built from the app's own game logs (`mobile.js rsCard`); nothing
+is taken from that site. Measured: every bar is one real game. Chosen:
+
+- **The opening line** is the one typed on the player's row; otherwise
+  the 80% line Best 2 uses; it steps by 0.5 and the steps are saved as
+  his typed line, so Best 2 re-ranks on it.
+- **The opening side** is whichever his games this season favour at that
+  line.
+- **Last 5 / Last 10 run across both seasons**, newest last. Early in a
+  season that leans on last year's role; the season chips split it.
+- **"vs opp"** is every logged game against this week's opponent, both
+  seasons — usually one to three games, so read the count, not the %.
+- **Green/red are fixed colours**, not theme tokens, so a hit looks the
+  same in all 34 themes; each bar also prints its number and the log
+  carries a ✓/✗, so colour is never the only signal.
+- **Second column** in the log: targets for catches and receiving yards,
+  carries for rushing, pass attempts for passing (only games logged since
+  Oct 8), minutes for the NBA.
+- The NBA payload gained `gm` (day, opponent, minutes per game) so the
+  chart can label its bars; home/away is not in any log, so no home/away
+  split is offered.

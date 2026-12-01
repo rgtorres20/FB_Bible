@@ -642,6 +642,12 @@ def stack(state: dict | None) -> dict | None:
                             "this": [[g[3], g[4], g[5]] for g in p["games"]],
                             "last": [[g[3], g[4], g[5]] for g in last],
                         },
+                        # Per game [day, opponent, minutes], parallel to
+                        # `g`, for the player-history view (Dec 1).
+                        "gm": {
+                            "this": [[_short_day(g[0]), g[1], g[2]] for g in p["games"]],
+                            "last": [[_short_day(g[0]), g[1], g[2]] for g in last],
+                        },
                         "recent": [
                             [_short_day(g[0]), g[1], g[3], g[4], g[5], g[2]]
                             for g in recent_src[-RECENT:]
