@@ -114,7 +114,7 @@ setTimeout(() => {
       } else if (step.type) {
         const box = found.filter((n) => n.tag === 'input')[step.type.nth];
         if (!box) throw new Error('no input #' + step.type.nth);
-        box.value = step.type.value; box.oninput();
+        box.value = step.type.value; box.oninput(); if (box.onchange) { box.onchange(); drain(); }
       }
       out.steps.push(dump(anchor));
     });
